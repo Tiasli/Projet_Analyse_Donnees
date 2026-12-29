@@ -1,0 +1,297 @@
+---
+title: "Projet "
+author: 
+  - name: "Sadok Guermazi"
+  - name: "Asli Tiryaki"
+date: "`r Sys.Date()`"
+format: 
+  pdf:
+    toc: TRUE
+    toc_depth: 2
+    number-sections: true
+    header-includes:
+    - \usepackage{color}
+    - \newcommand{\X}{\mathbf{X}}
+execute: 
+  warning: false
+  message: false
+---
+
+### Chargement des packages et des données
+
+On charge les librairies nécessaires
+
+```{r}
+library(corrplot)
+library(ggplot2)
+library(gridExtra)
+library(forcats)
+library(reshape2)
+library(BioStatR)
+library(FactoMineR)
+library(factoextra)
+```
+
+On importe le jeu de données et on affiche les premières lignes pour vérifier la structure.
+
+```{r}
+df <- read.table("Data-Projet-3MIC-2627.txt",header=TRUE)
+head(df)
+
+```
+
+```{r}
+dim(df)
+str(df) 
+```
+
+On renomme les variables qualitatives.
+
+```{r}
+dfndefined$Gender<-factor(df$Gender,labels=c("femme","homme"))
+
+df$Family_History <- factor(df$Family_History, labels = c("Non", "Oui"))
+
+df$Heart_Disease_Risk <- factor(df$Heart_Disease_Risk, labels = c("Faible", "Eleve"))
+
+df$Physical_Activity_Level <- factor(
+  df$Physical_Activity_Level,
+  labels = c("aucun", "peu", "moyen", "eleve"))
+```
+
+```{r}
+summary(df)
+
+```
+
+## Etude Unidimensionnelle
+
+#### Variables qualitatives
+
+```{r}
+
+summary(df$Gender)
+levels(df$Gender)
+
+table(df$Heart_Disease_Risk)
+
+table(df$Family_History)
+
+```
+
+Gender:
+
+```{r}
+
+
+g1 <- ggplot(df, aes(x = Gender)) +
+  geom_bar() +
+  ylab("") +
+  ggtitle("Effectifs")
+
+g2 <- ggplot(df, aes(x = Gender)) +
+  geom_bar(aes(y = (after_stat(count)) / sum(after_stat(count)))) +
+  ylab("") +
+  ggtitle("Fréquences")
+
+gender <- data.frame(
+  group = levels(df$Gender),
+  value = as.vector(table(df$Gender)) / nrow(df))
+
+g3 <- ggplot(gender, aes(x = "", y = value, fill = group)) +
+  geom_bar(width = 1, stat = "identity") +
+  coord_polar("y", start = 0) +
+  theme(legend.position = "bottom")
+
+grid.arrange(g3, g1, g2, ncol = 3)
+```
+
+Les hommes sont plus fréquents dans le dataset. Mais leur quantité est présque le meme.
+
+Physical Activity Level :
+
+```{r}
+
+df$Physical_Activity_Level <- fct_relevel(df$Physical_Activity_Level , "aucun","peu","moyen","eleve")
+
+EffLevel=as.vector(table(df$Physical_Activity_Level))
+FreqLevel= data.frame(Eff = EffLevel,
+                      Freq = EffLevel/length(df$Physical_Activity_Level),   FreqCumul=cumsum(EffLevel)/length(df$Physical_Activity_Level))
+rownames(FreqLevel)<-levels(df$Physical_Activity_Level)
+
+knitr::kable(FreqLevel,
+             caption = 'Description de la variable physical activity level',
+             booktabs = TRUE,
+             digits=3)
+```
+
+```{r}
+df_act <- data.frame(level = levels(df$Physical_Activity_Level),
+                     value = table(df$Physical_Activity_Level),
+                     valuecumul = 100 * cumsum(prop.table(table(df$Physical_Activity_Level))))
+
+
+
+df_act$level <- fct_relevel(df_act$level, "aucun", "peu", "moyen", "eleve")
+
+df_act <- data.frame(df_act, freq = df_act$value.Freq / nrow(df))
+g1 <- ggplot(df) +
+  geom_bar(aes(x = Physical_Activity_Level)) +
+  ggtitle("Effectifs") +
+  xlab("level")
+
+g2 <- ggplot(df) +
+  geom_bar(aes(x = Physical_Activity_Level, y = after_stat(prop), group = 1)) +
+  ggtitle("Frequences") +
+  xlab("level")
+
+g3 <- ggplot(df_act, aes(x = level, y = valuecumul)) +
+  geom_bar(stat = "identity") +
+  ggtitle("Fréquences cumulées")
+
+g4 <- ggplot(df_act, aes(x = "", y = freq, fill = level)) +
+  geom_bar(width = 1, stat = "identity") +
+  coord_polar("y", start = 0)
+
+grid.arrange(g1, g2, g3, g4, ncol = 2)
+
+```
+
+#TODO : les autres var qual.
+
+#### Variables quantitatives
+
+Pour BMI
+
+```{r}
+mean(df$BMI, na.rm = TRUE)
+median(df$BMI, na.rm = TRUE)
+var(df$BMI, na.rm = TRUE)
+sd(df$BMI, na.rm = TRUE)
+range(df$BMI, na.rm = TRUE)
+
+summary(df$BMI)
+
+quantile(df$BMI, na.rm = TRUE)
+
+IQR(df$BMI, na.rm = TRUE) # Ecart interquartile
+```
+
+L'histogramme permet d'observer la forme de la distribution. Pour BMI, c'est comme distribution Gaussienne.
+
+```{r}
+H<-hist(df$BMI)
+```
+
+```{r}
+
+ggplot(df, aes(y = BMI)) +
+  geom_boxplot(fill = "lightblue") +
+  ggtitle("Boxplot de BMI")
+```
+
+```{r}
+
+
+num_vars <- c("Age", "Height_cm", "BMI", "Systolic_BP",
+              "Diastolic_BP", "Cholesterol_LDL", "Cholesterol_HDL",
+              "Fasting_Blood_Sugar")
+
+non_num_vars <- c("Gender", "Family_History", "Physical_Activity_Level", "Heart_Disease_Risk")
+
+df_aux <- melt(df[, num_vars])
+
+ggplot(df_aux, aes(x = variable, y = value)) +
+  geom_boxplot() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  ggtitle("Boxplots de toutes les variables quantitatives")
+```
+
+## Etude Bidimensionnelle
+
+La matrice de corrélation des variables quantitatives :
+
+```{r}
+M = cor(df[, num_vars])
+var(df[,num_vars])
+M
+corrplot(M, method = "ellipse")
+```
+
+Le nuage de points et la droite de régression illustrent la relation entre l'age et la pression artérielle systolique.
+
+```{r}
+ggplot(data = df) +
+  geom_point(aes(x = Age, y = Systolic_BP, color = Heart_Disease_Risk), alpha = 0.5) +
+  geom_smooth(method = "lm", aes(x = Age, y = Systolic_BP)) +
+  ggtitle("Systolic_BP en fonction de l'âge")
+```
+
+```{r}
+ggplot(data = df) +
+  geom_point(aes(x = BMI, y = Fasting_Blood_Sugar, color = Heart_Disease_Risk), alpha = 0.5) +
+  geom_smooth(method = "lm", aes(x = BMI, y = Fasting_Blood_Sugar)) +
+  ggtitle("Fasting_Blood_Sugar en fonction de BMI")
+```
+
+```{r}
+g1 <- ggplot(df, aes(x = Heart_Disease_Risk, y = BMI)) +
+  geom_boxplot(fill = "lightyellow")
+
+g2 <- ggplot(df, aes(x = Heart_Disease_Risk, y = Systolic_BP)) +
+  geom_boxplot(fill = "lightblue")
+
+g3 <- ggplot(df, aes(x = Gender, y = BMI)) +
+  geom_boxplot(fill = "lightgreen")
+
+g4 <- ggplot(df, aes(x = Physical_Activity_Level, y = BMI)) +
+  geom_boxplot(fill = "salmon")
+
+grid.arrange(g1, g2, g3, g4, ncol = 2)
+```
+
+Le rapport de corrélation $\eta^2$ mesure la part de variance expliquée par chaque variable qualitative.
+
+```{r}
+
+eta2(df$Systolic_BP, df$Physical_Activity_Level)
+eta2(df$Systolic_BP, df$Family_History)
+eta2(df$Cholesterol_HDL, df$Family_History)
+
+eta2(df$Cholesterol_LDL, df$Heart_Disease_Risk)
+eta2(df$BMI, df$Heart_Disease_Risk)
+
+eta2(df$Systolic_BP, df$Heart_Disease_Risk)
+```
+
+Le rapport entre Heart Disease Risk et Systolic BP était le plus grand entre les variables (!!! essaye pour chaque variable).
+
+On fait l'analyse avec boxplot.
+
+```{r}
+ggplot(df, aes(x = Heart_Disease_Risk, y = Systolic_BP)) +
+  geom_boxplot(fill = "lightblue")
+
+```
+
+\# todo : bidimen. entre 2 qualitative
+
+## ACP
+
+centré et réduite
+
+```{r}
+
+resacp <- PCA(
+  df[, c(num_vars, non_num_vars)],
+  quali.sup = non_num_vars,
+  scale.unit = TRUE,
+  graph = FALSE
+)
+
+resacp$eig
+fviz_eig(resacp, addlabels = TRUE)
+fviz_pca_var(resacp)
+fviz_pca_ind(resacp, geom = "point", habillage = "Heart_Disease_Risk")
+
+```
